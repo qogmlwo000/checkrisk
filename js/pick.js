@@ -6,7 +6,7 @@ function floorId(name) {
   return "pick_" + name.replace(/[^\w가-힣]/g, "_");
 }
 
-const PICK_COL_WIDTHS = ["7%","10%","9%","9%","8%","8%","18%","9%","22%"];
+const PICK_COL_WIDTHS = ["7%","10%","9%","9%","10%","8%","16%","9%","22%"];
 
 window.renderPickTable = function () {
   const table = document.getElementById("pickTable");
@@ -58,6 +58,7 @@ window.renderPickTable = function () {
     // 현재 인원, 평균 HTP (입력)
     ["currHC", "htp"].forEach(field => {
       const td = document.createElement("td");
+      if (field === "currHC") td.className = "hc-cell";   // 시뮬레이션 스테퍼 자리
       const input = document.createElement("input");
       input.type = "number";
       input.min = "0";
@@ -100,7 +101,8 @@ window.renderPickTable = function () {
   });
 };
 
-function readPickRow(tr) {
+// 한 행 데이터 읽기 — useSim이면 가상 배치 시뮬레이션의 현 인원 차이(±n)를 더한다
+function readPickRow(tr, useSim = true) {
   const r = { floor: tr.dataset.floor };
   PICK_FIELDS.forEach(f => {
     const el = tr.querySelector(`input[data-field="${f}"]`);
@@ -110,7 +112,22 @@ function readPickRow(tr) {
   });
   const sel = tr.querySelector('select[data-field="riskManual"]');
   r.riskManual = sel ? sel.value : "-";
+  r.currHCReal = r.currHC;
+  const d = (useSim && window.Sim) ? window.Sim.delta("pick", r.floor) : 0;
+  if (d) {
+    r.currHC = Math.max(0, r.currHC + d);
+    r.currHC_has = true;
+  }
   return r;
+}
+
+// 시뮬레이션 중 바뀐 행의 '실제 값 기준' 결과 한 줄 (예상 완료 칸 아래)
+function pickSimWasHTML(realCalc) {
+  if (!realCalc) return "";
+  const c = realCalc.cur;
+  const eta = c.etaClock ? window.hhmm(c.etaClock) : "—";
+  const word = { danger: " · 위험", warn: " · 주의", safe: " · 안전" }[c.status] || "";
+  return `<span class="sim-was">실제 ${eta}${word}</span>`;
 }
 
 function pickStatus(rate, backlog, marginMin, hasInput) {
@@ -174,7 +191,8 @@ function computePickRow(row, now, nextExsd) {
   };
 }
 
-function updatePickRowUI(tr, row, calc) {
+// realCalc: 시뮬레이션 중 바뀐 행이면 실제 값 기준 계산 결과
+function updatePickRowUI(tr, row, calc, realCalc) {
   const eb = tr.querySelector('[data-cell="exsdBacklog"]');
   const ep = tr.querySelector('[data-cell="expected"]');
   const eta = tr.querySelector('[data-cell="eta"]');
@@ -229,6 +247,7 @@ function updatePickRowUI(tr, row, calc) {
       eta.textContent = "—";
     }
   }
+  if (realCalc) eta.insertAdjacentHTML("beforeend", pickSimWasHTML(realCalc));
 }
 
 // 완료시간 한 줄 HTML — 라벨(현재/단일 HH:MM) + 예상 완료 시각 + 마감 여유
@@ -247,13 +266,25 @@ window.recomputePick = function () {
   const now = new Date();
   const { date: nextExsd } = window.getActiveExsd(now);
 
+  const simOn = !!(window.Sim && window.Sim.isOn());
   const rows = [];
+  const realRows = [];
   document.querySelectorAll("#pickTbody tr[data-floor]").forEach(tr => {
-    const row = readPickRow(tr);
+    const row = readPickRow(tr, true);
     const calc = computePickRow(row, now, nextExsd);
-    updatePickRowUI(tr, row, calc);
+    let realCalc = null;
+    if (simOn) {
+      // 시뮬레이션 중에는 실제 값 기준도 함께 계산 (비교 패널 · '실제 …' 줄)
+      const realRow = readPickRow(tr, false);
+      realCalc = computePickRow(realRow, now, nextExsd);
+      realRows.push({ tr, row: realRow, calc: realCalc });
+    }
+    const changed = simOn && row.currHC !== row.currHCReal;
+    updatePickRowUI(tr, row, calc, changed ? realCalc : null);
+    if (simOn) window.Sim.paintRow(tr, row.currHCReal, row.currHC);
     rows.push({ tr, row, calc });
   });
+  window.__pickRowsReal = simOn ? realRows : rows;
 
   renderPickRecommend(rows, now, nextExsd);
 
@@ -274,15 +305,18 @@ function renderPickRecommend(rows, now, nextExsd) {
   }
 
   const SAFE = window.THRESHOLDS.PICK_SAFE_MIN; // 40
-  const usable = rows.filter(({ row }) => row.currHC > 0 && row.htp > 0);
+  // 운영 중인 층 — 시뮬레이션으로 인원을 모두 뺀 층도 실제 인원이 있으면 포함 (시뮬 밖에서는 기존과 동일)
+  const usable = rows.filter(({ row }) => row.htp > 0 && (row.currHC > 0 || row.currHCReal > 0));
 
   // 부족 층 = margin < SAFE (35분 미만 위험 + 35~40 주의 모두 포함하여 SAFE 확보 시도)
-  const shorts = usable.filter(({ calc }) => calc.rate > 0 && calc.marginMin < SAFE && calc.exsdBacklog > 0);
+  // 인원 0명이 된 층(rate 0)은 완료 불가이므로 부족 층으로 본다
+  const shorts = usable.filter(({ row, calc }) =>
+    (calc.rate > 0 || row.currHC === 0) && calc.marginMin < SAFE && calc.exsdBacklog > 0);
   // 여유 층 = margin >= SAFE + 10 (50분 이상)
   const slacks = usable.filter(({ calc }) => calc.marginMin >= SAFE + 10 && calc.exsdBacklog >= 0);
 
   if (shorts.length === 0) {
-    list.innerHTML = `<span class="muted">전 층 마감 ${SAFE}분 전 완료 여유 확보 — 별도 충원 추천 없음.</span>`;
+    list.innerHTML = `<div class="rec-note ok">전 층 마감 ${SAFE}분 전 완료 여유 확보 — 별도 충원 추천 없음.</div>`;
     return;
   }
 
@@ -306,42 +340,70 @@ function renderPickRecommend(rows, now, nextExsd) {
 
   shorts.sort((a, b) => a.calc.marginMin - b.calc.marginMin); // 가장 위험한 층부터
 
+  const remainMinNow = window.diffMin(nextExsd, now);
   for (const sh of shorts) {
-    const remainMinNow = window.diffMin(nextExsd, now);
-    const availMin = remainMinNow - SAFE;
-    let needTotal = 0;
-    if (availMin <= 0) {
-      // 이미 SAFE를 확보할 시간 없음 — 가능한 한 많이 투입 (잔여 margin 최대화)
-      needTotal = Math.max(1, Math.ceil(sh.calc.exsdBacklog / Math.max(1, sh.row.htp * Math.max(0.01, remainMinNow/60)))) - sh.row.currHC;
-    } else {
-      const requiredHC = Math.ceil(sh.calc.exsdBacklog / ((availMin / 60) * sh.row.htp));
-      needTotal = Math.max(0, requiredHC - sh.row.currHC);
+    const plan = pickBoostPlan(sh.calc.exsdBacklog, sh.row.htp, sh.row.currHC, remainMinNow);
+    if (plan.note) {
+      moves.push({ to: sh.row.floor, note: plan.note });
+      continue;
     }
-    if (needTotal <= 0) needTotal = 1; // 최소 1명 추천 (보수적)
 
-    let remaining = needTotal;
+    let remaining = plan.extra;
     for (const sl of slackCap) {
       if (remaining <= 0) break;
       if (sl.freeHC <= 0) continue;
       const move = Math.min(remaining, sl.freeHC);
-      moves.push({ from: sl.row.floor, to: sh.row.floor, hc: move });
+      moves.push({ from: sl.row.floor, to: sh.row.floor, hc: move, basis: plan.basis });
       sl.freeHC -= move;
       remaining -= move;
     }
     if (remaining > 0) {
-      moves.push({ from: "외부", to: sh.row.floor, hc: remaining, external: true });
+      moves.push({ from: "외부", to: sh.row.floor, hc: remaining, external: true, basis: plan.basis });
     }
   }
 
   if (moves.length === 0) {
-    list.innerHTML = `<span class="muted">여유 층 없음. 부족 층의 외부 추가 인원 필요.</span>`;
+    list.innerHTML = `<div class="rec-note warn">여유 층 없음. 부족 층의 외부 추가 인원 필요.</div>`;
     return;
   }
 
-  list.innerHTML = moves.map(m => {
-    const tag = m.external ? `외부 추가 투입 → ${m.to}` : `${m.from} → ${m.to}`;
-    return `<span class="move">💡 <b>${tag} ${m.hc} HC</b> 권장</span>`;
-  }).join("");
+  list.innerHTML = moves.map(m => m.note
+    ? window.moveNoteHTML(m.to, m.note)
+    : window.moveRowHTML(m.from, m.to, m.hc, m.external, m.basis, "pick")
+  ).join("");
+}
+
+// 부족 층 1곳의 추가 필요 HC 산정
+// 목표는 기존과 같이 '마감 40분 전 완료'(SAFE) 우선, 현실적으로 어려우면 'Exsd 내 완료'.
+//  - 목표 시각까지 일할 시간이 PICK_MIN_WORK_MIN(15분) 미만이면 그 목표는 쓰지 않는다.
+//    (짧은 시간으로 나누면 필요 인원이 수백~수천 명으로 폭증하던 문제)
+//  - SAFE 목표의 추가 인원이 max(현 인원, PICK_MIN_BOOST_HC)를 넘으면 Exsd 목표로 낮춘다.
+// 반환: { extra, basis } — 추가 HC와 산정 기준 / { note } — 숫자 없이 안내
+function pickBoostPlan(backlog, htp, currHC, remainMin) {
+  const T = window.THRESHOLDS;
+  const SAFE = T.PICK_SAFE_MIN;
+  const MIN_WORK = T.PICK_MIN_WORK_MIN;
+  const allowExtra = Math.max(currHC, T.PICK_MIN_BOOST_HC);
+  const extraFor = (workMin) => Math.ceil(backlog / ((workMin / 60) * htp)) - currHC;
+
+  const safeWork = remainMin - SAFE;
+  const safeExtra = safeWork >= MIN_WORK ? extraFor(safeWork) : null;
+  if (safeExtra !== null && safeExtra <= allowExtra) {
+    return { extra: Math.max(1, safeExtra), basis: `${SAFE}분 전 완료 기준` };   // 최소 1명 (보수적, 기존 규칙)
+  }
+
+  if (remainMin < MIN_WORK) {
+    return { note: `마감 ${MIN_WORK}분 미만 — 충원 효과 제한, 지연 대응 필요` };
+  }
+
+  const exsdExtra = extraFor(remainMin);
+  if (exsdExtra <= 0) {
+    return {
+      note: `현 인원으로 Exsd 내 완료 예상 · ${SAFE}분 전 완료는 ` +
+            (safeExtra !== null ? `+${safeExtra} HC 필요` : "시간 부족으로 어려움")
+    };
+  }
+  return { extra: exsdExtra, basis: "Exsd 내 완료 기준" };
 }
 
 function formatHoursMinPick(hours) {

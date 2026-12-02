@@ -4,13 +4,13 @@ const PACK_COLS = [
   { label: "PP",                            width: "10%" },
   { label: "전 타임<br/>출고량",            width: "8%"  },
   { label: "전 타임<br/>출고 인원",         width: "7%"  },
-  { label: "현 인원",                       width: "7%"  },
+  { label: "현 인원",                       width: "9%"  },
   { label: "HTP",                           width: "6%"  },
   { label: "Exsd 10분전<br/>예상 Capa",     width: "10%" },
   { label: "Exsd Backlog",                  width: "9%"  },
   { label: "All Exsd<br/>Backlog",          width: "9%"  },
-  { label: "리스크 유/무",                  width: "22%" },
-  { label: "예상 완료 시간",                width: "12%" }
+  { label: "리스크 유/무",                  width: "21%" },
+  { label: "예상 완료 시간",                width: "11%" }
 ];
 
 const PACK_FIELDS = ["prevQty", "prevHC", "currHC", "htp", "backlog", "allBacklog"];
@@ -38,30 +38,47 @@ window.renderPackTables = function () {
     titleInner.className = "pack-group-title-inner";
 
     const collapseBtn = document.createElement("button");
+    collapseBtn.type = "button";
     collapseBtn.className = "group-collapse-btn";
     collapseBtn.dataset.collapseGroup = group.name;
-    collapseBtn.textContent = "▼ 접기";
+    collapseBtn.innerHTML = window.icon("i-chevron");
     titleInner.appendChild(collapseBtn);
 
     const titleText = document.createElement("span");
+    titleText.className = "group-name";
     titleText.textContent = group.name;
     titleInner.appendChild(titleText);
+
+    const titleMeta = document.createElement("span");
+    titleMeta.className = "group-meta";
+    titleMeta.textContent = `${group.pps.length} PP`;
+    titleInner.appendChild(titleMeta);
+
+    // 그룹 상태 배지 (위험 n / 안전) — recomputePack에서 갱신. 접힌 상태에서도 한눈에 확인
+    const titleStatus = document.createElement("span");
+    titleStatus.className = "group-status";
+    titleStatus.dataset.groupStatus = "";
+    titleInner.appendChild(titleStatus);
     title.appendChild(titleInner);
 
     const grpActions = document.createElement("span");
-    grpActions.style.cssText = "display:inline-flex;gap:6px;align-items:center;";
+    grpActions.className = "group-actions";
 
     const grpResetBtn = document.createElement("button");
+    grpResetBtn.type = "button";
     grpResetBtn.className = "reset-btn";
     grpResetBtn.dataset.resetGroup = group.name;
-    grpResetBtn.textContent = `🗑 ${group.name} 초기화`;
+    grpResetBtn.title = `${group.name} 입력값 초기화`;
+    grpResetBtn.innerHTML = `${window.icon("i-trash")}<span>초기화</span>`;
     grpActions.appendChild(grpResetBtn);
 
     const grpCapBtn = document.createElement("button");
+    grpCapBtn.type = "button";
     grpCapBtn.className = "capture-btn capture-btn-sm";
     grpCapBtn.dataset.target = wrap.id;
     grpCapBtn.dataset.includeHeader = "true";
-    grpCapBtn.textContent = `📋 ${group.name} 캡처 복사`;
+    grpCapBtn.title = `${group.name} 캡처 → 클립보드`;
+    grpCapBtn.innerHTML = `${window.icon("i-copy")}<span>캡처 복사</span>`;
     grpActions.appendChild(grpCapBtn);
 
     title.appendChild(grpActions);
@@ -112,6 +129,7 @@ window.renderPackTables = function () {
       // 입력 칸: 전 타임 출고량, 전 타임 출고 인원, 현 인원, HTP
       ["prevQty", "prevHC", "currHC", "htp"].forEach(field => {
         const td = document.createElement("td");
+        if (field === "currHC") td.className = "hc-cell";   // 시뮬레이션 스테퍼 자리
         const input = document.createElement("input");
         input.type = "number";
         input.min = "0";
@@ -158,8 +176,9 @@ window.renderPackTables = function () {
 
       tbody.appendChild(tr);
 
-      // 설명 행 (전체 칼럼 span)
+      // 설명 행 (전체 칼럼 span) — '상세 분석' 스위치로 숨김 가능
       const trDesc = document.createElement("tr");
+      trDesc.className = "pack-desc-row";
       const descTd = document.createElement("td");
       descTd.colSpan = PACK_COLS.length;
       descTd.className = "pack-row-desc";
@@ -175,7 +194,7 @@ window.renderPackTables = function () {
 
     // 접힘 상태 복원
     const stored = localStorage.getItem("checkrisk_pack_collapsed_" + group.name);
-    if (stored === "1") setGroupCollapsed(wrap, collapseBtn, true);
+    setGroupCollapsed(wrap, collapseBtn, stored === "1");
     collapseBtn.addEventListener("click", () => {
       const next = !wrap.classList.contains("collapsed");
       setGroupCollapsed(wrap, collapseBtn, next);
@@ -186,11 +205,14 @@ window.renderPackTables = function () {
 
 function setGroupCollapsed(wrap, btn, collapsed) {
   wrap.classList.toggle("collapsed", collapsed);
-  btn.textContent = collapsed ? "▶ 펼치기" : "▼ 접기";
+  const label = collapsed ? "펼치기" : "접기";
+  btn.title = `${wrap.dataset.captureGroup} ${label}`;
+  btn.setAttribute("aria-label", `${wrap.dataset.captureGroup} ${label}`);
+  btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
 }
 
-// 한 행 데이터 읽기
-function readPackRow(tr) {
+// 한 행 데이터 읽기 — useSim이면 가상 배치 시뮬레이션의 현 인원 차이(±n)를 더한다
+function readPackRow(tr, useSim = true) {
   const r = { pp: tr.dataset.pp, group: tr.dataset.group };
   PACK_FIELDS.forEach(f => {
     const el = tr.querySelector(`input[data-field="${f}"]`);
@@ -198,7 +220,27 @@ function readPackRow(tr) {
     r[f] = isFinite(v) ? v : 0;
     r[f + "_has"] = el && el.value !== "";
   });
+  r.currHCReal = r.currHC;
+  const d = (useSim && window.Sim) ? window.Sim.delta("pack", r.pp) : 0;
+  if (d) {
+    r.currHC = Math.max(0, r.currHC + d);
+    r.currHC_has = true;
+  }
   return r;
+}
+
+// 운영 중인 PP = HTP가 있고 현 인원이 있는 행. 시뮬레이션으로 인원을 모두 뺀 행도 실제 인원이 있으면
+// 운영 중으로 본다 (빼면 위험·충원 대상에서 사라지는 착시 방지). 시뮬 밖에서는 currHCReal === currHC.
+function packOperating({ row }) {
+  return row.htp > 0 && (row.currHC > 0 || row.currHCReal > 0);
+}
+
+// 시뮬레이션 중 바뀐 행의 '실제 값 기준' 결과 한 줄 (예상 완료 칸 아래)
+function packSimWasHTML(realCalc, anyInput) {
+  if (!realCalc) return "";
+  const eta = realCalc.etaClock ? window.hhmm(realCalc.etaClock) : "—";
+  const risk = anyInput ? (realCalc.shortage > 0 ? " · 위험" : " · 안전") : "";
+  return `<span class="sim-was">실제 ${eta}${risk}</span>`;
 }
 
 // 한 행 계산
@@ -236,8 +278,8 @@ function computePackRow(row, remainH_to_pre_exsd, preExsd, now) {
            remainH: h, preExsd, etaClock, marginMin, etaStatus };
 }
 
-// 렌더 한 행 업데이트
-function updatePackRowUI(tr, row, calc) {
+// 렌더 한 행 업데이트 (realCalc: 시뮬레이션 중 바뀐 행이면 실제 값 기준 계산 결과)
+function updatePackRowUI(tr, row, calc, realCalc) {
   const capaCell = tr.querySelector('[data-cell="capa"]');
   const riskCell = tr.querySelector('[data-cell="risk"]');
   const etaCell  = tr.querySelector('[data-cell="eta"]');
@@ -263,10 +305,11 @@ function updatePackRowUI(tr, row, calc) {
     const sign = calc.marginMin >= 0
       ? `Exsd 10분전 −${calc.marginMin}분`
       : `Exsd 10분전 +${Math.abs(calc.marginMin)}분 지연`;
-    etaCell.innerHTML = `<span class="dual-line"><b>${window.hhmm(calc.etaClock)}</b><span class="sub">${sign}</span></span>`;
+    etaCell.innerHTML = `<span class="dual-line"><b>${window.hhmm(calc.etaClock)}</b><span class="sub">${sign}</span></span>` +
+                        packSimWasHTML(realCalc, anyInput);
   } else {
     etaCell.classList.add("muted");
-    etaCell.textContent = "—";
+    etaCell.innerHTML = "—" + packSimWasHTML(realCalc, anyInput);
   }
 
   if (!anyInput) {
@@ -287,7 +330,7 @@ function updatePackRowUI(tr, row, calc) {
   const capaTxt = calc.expectedCapa.toLocaleString();
   const allBacklogTxt = row.allBacklog.toLocaleString();
   // desc 공통 줄: 헤더 칩 · 처리 능력 · 누적 All Backlog(있을 때만)
-  const headerChip = `<span class="basis">⏱ Exsd 10분전 ${preExsdTxt} 기준</span>`;
+  const headerChip = `<span class="basis">Exsd 10분전 ${preExsdTxt} 기준</span>`;
   const capacityLine =
     `<span class="dl">현 인원 <b>${row.currHC}명</b> × HTP <b>${row.htp}</b> = <b>${ratePerHTxt}</b> · 잔여 <b>${remainTxt}</b> → <b>${capaTxt} Unit</b> 출고</span>`;
   const allBacklogLine = row.allBacklog > 0
@@ -299,7 +342,12 @@ function updatePackRowUI(tr, row, calc) {
 
   if (calc.shortage > 0) {
     riskCell.className = "risk-cell risk-on";
-    riskCell.innerHTML = `<span class="dual-line">🚨 Risk · <b>${calc.shortage.toLocaleString()} Unit</b> / <b>+${calc.extraHC} HC</b> 필요<span class="sub">10분전 ${preExsdTxt} 기준</span></span>`;
+    riskCell.innerHTML =
+      `<span class="risk-badge">` +
+        `<span class="rb-row"><span class="pill danger">위험</span>` +
+        `<span class="rb-main"><b>${calc.shortage.toLocaleString()} Unit</b> 부족</span></span>` +
+        `<span class="rb-sub"><b>+${calc.extraHC} HC</b> 필요 · 10분전 ${preExsdTxt} 기준</span>` +
+      `</span>`;
     if (descCell) {
       descCell.className = "pack-row-desc has-risk";
       descCell.innerHTML = wrapDesc(
@@ -308,8 +356,10 @@ function updatePackRowUI(tr, row, calc) {
     }
   } else {
     riskCell.className = "risk-cell risk-off";
-    const slackTxt = calc.slack > 0 ? `여유 ${calc.slack.toLocaleString()} Unit` : "동률";
-    riskCell.textContent = `✅ 안전 · ${slackTxt}`;
+    const slackTxt = calc.slack > 0 ? `여유 <b>${calc.slack.toLocaleString()}</b> Unit` : "동률";
+    riskCell.innerHTML =
+      `<span class="risk-badge"><span class="rb-row"><span class="pill safe">안전</span>` +
+      `<span class="rb-main">${slackTxt}</span></span></span>`;
     if (descCell) {
       descCell.className = "pack-row-desc";
       descCell.innerHTML = wrapDesc(
@@ -326,7 +376,7 @@ function renderAIGuide(rows, now, preExsd) {
   const body = document.getElementById("aiGuideBody");
   if (!body) return;
 
-  const usable = rows.filter(({ row }) => row.currHC > 0 && row.htp > 0);
+  const usable = rows.filter(packOperating);
   if (usable.length === 0) {
     body.innerHTML = `<div class="muted">현 인원·HTP를 가진 PP가 없습니다. 값을 입력하면 AI가 운영안을 제시합니다.</div>`;
     return;
@@ -364,13 +414,13 @@ function renderAIGuide(rows, now, preExsd) {
   let html = "";
 
   // === 섹션 1: 즉시 조치 (Exsd 10분전 마감) ===
-  html += `<div class="gi-section"><div class="gi-section-title">⏱ 즉시 조치 (Exsd 10분전 ${window.hhmm(preExsd)} 기준)</div>`;
+  html += `<div class="gi-section"><div class="gi-section-title">즉시 조치<span class="gi-meta">Exsd 10분전 ${window.hhmm(preExsd)} 기준</span></div>`;
   if (shortages.length === 0) {
     html += `<div class="gi-item"><span class="k-ok">전 PP 마감 여유 확보</span> — 별도 충원 불필요.</div>`;
   } else {
     shortages.slice(0, 3).forEach((sh, idx) => {
-      const rank = ["🥇 1순위(긴급)","🥈 2순위","🥉 3순위"][idx] || `${idx+1}순위`;
-      html += `<div class="gi-item">${rank}: <span class="pp-chip">${sh.row.pp}</span> ` +
+      const rank = `<span class="rank r${idx + 1}">${idx + 1}</span><b>${idx === 0 ? "1순위 (긴급)" : `${idx + 1}순위`}</b>`;
+      html += `<div class="gi-item ranked">${rank}: <span class="pp-chip">${sh.row.pp}</span> ` +
               `<span class="k-risk">${sh.calc.shortage.toLocaleString()} Unit 부족</span> → ` +
               `<b>+${sh.calc.extraHC} HC</b> 필요`;
 
@@ -388,9 +438,9 @@ function renderAIGuide(rows, now, preExsd) {
       });
       if (picks.length > 0) {
         const moves = picks.map(p => `<span class="pp-chip">${p.from}</span> → <b>${p.hc} HC</b>`).join(", ");
-        html += `<div style="margin-left:14px;margin-top:2px;font-size:11.5px;color:var(--text-dim);">↳ 이동 추천: ${moves}${need > 0 ? `, <span class="k-warn">외부 ${need} HC 추가 필요</span>` : ""}</div>`;
+        html += `<div class="gi-sub">↳ 이동 추천: ${moves}${need > 0 ? `, <span class="k-warn">외부 ${need} HC 추가 필요</span>` : ""}</div>`;
       } else {
-        html += `<div style="margin-left:14px;margin-top:2px;font-size:11.5px;color:var(--text-dim);">↳ 내부 여유 PP 없음 — <span class="k-warn">외부 ${need} HC 투입 필요</span></div>`;
+        html += `<div class="gi-sub">↳ 내부 여유 PP 없음 — <span class="k-warn">외부 ${need} HC 투입 필요</span></div>`;
       }
       html += `</div>`;
     });
@@ -399,7 +449,7 @@ function renderAIGuide(rows, now, preExsd) {
 
   // === 섹션 2: All Exsd Backlog 운영 시야 ===
   if (totalAll > 0) {
-    html += `<div class="gi-section"><div class="gi-section-title">🗂 All Exsd Backlog 운영 시야</div>`;
+    html += `<div class="gi-section"><div class="gi-section-title">All Exsd Backlog 운영 시야</div>`;
     html += `<div class="gi-item">총 PACK All Backlog <b>${totalAll.toLocaleString()} Unit</b> · 현 PACK 가용 인원 <b>${totalCurrHC}명</b> · 평균 HTP <b>${Math.round(weightedHTP)}</b> → 시간당 <b>${Math.round(totalRate).toLocaleString()} Unit/h</b>.</div>`;
     if (isFinite(allHours)) {
       html += `<div class="gi-item">현 인원 그대로면 All Backlog 처리에 <b>약 ${formatHoursMin(allHours)}</b> 소요 예상.`;
@@ -434,7 +484,7 @@ function renderAIGuide(rows, now, preExsd) {
   html += `</div>`;
 
   // === 섹션 3: 권장 운영안 ===
-  html += `<div class="gi-section"><div class="gi-section-title">📋 권장 운영안</div>`;
+  html += `<div class="gi-section"><div class="gi-section-title">권장 운영안</div>`;
   if (shortages.length > 0) {
     const top = shortages[0];
     html += `<div class="gi-item"><b>① 1차 액션</b> — 즉시 <span class="pp-chip">${top.row.pp}</span> 충원 우선 처리. 보강 후 마감 ETA 재확인.</div>`;
@@ -476,22 +526,83 @@ window.recomputePack = function () {
   const preExsd = new Date(nextExsd.getTime() - window.THRESHOLDS.PACK_PRE_EXSD_MIN * 60000);
   const remainH = Math.max(0, window.diffHour(preExsd, now));
 
+  const simOn = !!(window.Sim && window.Sim.isOn());
   const rows = [];
+  const realRows = [];
   document.querySelectorAll("#packGroups tr[data-pp]").forEach(tr => {
-    const row = readPackRow(tr);
+    const row = readPackRow(tr, true);
     const calc = computePackRow(row, remainH, preExsd, now);
-    updatePackRowUI(tr, row, calc);
+    let realCalc = null;
+    if (simOn) {
+      // 시뮬레이션 중에는 실제 값 기준도 함께 계산 (비교 패널 · '실제 …' 줄)
+      const realRow = readPackRow(tr, false);
+      realCalc = computePackRow(realRow, remainH, preExsd, now);
+      realRows.push({ tr, row: realRow, calc: realCalc });
+    }
+    const changed = simOn && row.currHC !== row.currHCReal;
+    updatePackRowUI(tr, row, calc, changed ? realCalc : null);
+    if (simOn) window.Sim.paintRow(tr, row.currHCReal, row.currHC);
     rows.push({ tr, row, calc });
   });
+  window.__packRowsReal = simOn ? realRows : rows;
 
   renderPackRecommend(rows);
   renderAIGuide(rows, now, preExsd);
+  renderGroupStatus(rows);
 
   // 종합 현황 요약 바에서 참조할 수 있도록 노출
   window.__packRows = rows;
   window.__packPreExsd = preExsd;
   if (window.refreshSummary) window.refreshSummary();
 };
+
+// ============== 그룹 제목 상태 배지 ==============
+// 행 리스크 셀과 같은 기준(입력이 있고 부족 Unit > 0)으로 그룹별 위험 PP 수를 표시
+function renderGroupStatus(rows) {
+  document.querySelectorAll("#packGroups .pack-group").forEach(g => {
+    const el = g.querySelector("[data-group-status]");
+    if (!el) return;
+    const groupRows = rows.filter(({ row }) => row.group === g.dataset.captureGroup);
+    const entered = groupRows.filter(({ row }) => PACK_FIELDS.some(f => row[f + "_has"]));
+    const risk = entered.filter(({ calc }) => calc.shortage > 0).length;
+    if (entered.length === 0) {
+      el.className = "group-status";
+      el.textContent = "";
+    } else if (risk > 0) {
+      el.className = "group-status pill danger";
+      el.textContent = `위험 ${risk}`;
+    } else {
+      el.className = "group-status pill safe";
+      el.textContent = "안전";
+    }
+  });
+}
+
+// 추천 이동 한 줄 마크업 (PACK/PICK 공용). basis: 산정 기준 문구(선택)
+// scope("pack"|"pick")를 주면 줄을 눌러 가상 배치 시뮬레이션에 그 이동을 넣을 수 있다
+function moveRowHTML(from, to, hc, external, basis, scope) {
+  const route = external
+    ? `외부 추가 투입 <span class="mv-arrow">→</span> ${to}`
+    : `${from} <span class="mv-arrow">→</span> ${to}`;
+  const basisHTML = basis ? `<span class="mv-basis">${basis}</span>` : "";
+  const attr = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  const simAttrs = scope
+    ? ` data-sim-scope="${scope}" data-sim-from="${external ? "" : attr(from)}" data-sim-to="${attr(to)}" data-sim-hc="${hc}"` +
+      ` title="눌러서 시뮬레이션에 반영 (공유되지 않음)"`
+    : "";
+  return `<div class="move${external ? " external" : ""}"${simAttrs}>` +
+           `<span class="mv-main"><span class="mv-route">${route}</span>${basisHTML}</span>` +
+           `<span class="mv-hc">${external ? "+" : ""}${hc} HC</span>` +
+         `</div>`;
+}
+window.moveRowHTML = moveRowHTML;
+
+// 숫자 없이 안내만 하는 줄 (예: 마감 임박으로 충원 효과 제한)
+function moveNoteHTML(to, text) {
+  return `<div class="move note"><span class="mv-main"><span class="mv-route">${to}</span>` +
+         `<span class="mv-basis">${text}</span></span></div>`;
+}
+window.moveNoteHTML = moveNoteHTML;
 
 // ============== PACK 충원 추천 (카테고리 교차 허용) ==============
 function renderPackRecommend(rows) {
@@ -504,8 +615,8 @@ function renderPackRecommend(rows) {
     return;
   }
 
-  // 여유/부족 분리 — currHC와 htp가 모두 의미있는 행만 (HC>=1 필요)
-  const usable = rows.filter(({ row }) => row.currHC > 0 && row.htp > 0);
+  // 여유/부족 분리 — currHC와 htp가 모두 의미있는 행만 (HC>=1 필요, 시뮬로 0명이 된 행은 포함)
+  const usable = rows.filter(packOperating);
   const shortages = usable
     .filter(({ calc }) => calc.shortage > 0)
     .map(({ row, calc }) => ({ row, calc, needHC: calc.extraHC }))
@@ -525,13 +636,13 @@ function renderPackRecommend(rows) {
     .sort((a, b) => b.freeHC - a.freeHC);
 
   if (shortages.length === 0) {
-    list.innerHTML = `<span class="muted">현재 입력 기준 PACK 전 PP가 안전 — 별도 충원 추천 없음.</span>`;
+    list.innerHTML = `<div class="rec-note ok">현재 입력 기준 PACK 전 PP가 안전 — 별도 충원 추천 없음.</div>`;
     return;
   }
   if (slacks.length === 0) {
     list.innerHTML =
-      `<span class="muted">여유 PP가 없어 자체 충원이 불가합니다. </span>` +
-      `<b>외부 인원 추가 투입 필요</b> ─ 총 부족 ${shortages.reduce((s, x) => s + x.calc.shortage, 0).toLocaleString()} Unit / ${shortages.reduce((s, x) => s + x.needHC, 0)} HC 추정.`;
+      `<div class="rec-note warn">여유 PP가 없어 자체 충원이 불가합니다. ` +
+      `<b>외부 인원 추가 투입 필요</b> — 총 부족 ${shortages.reduce((s, x) => s + x.calc.shortage, 0).toLocaleString()} Unit / ${shortages.reduce((s, x) => s + x.needHC, 0)} HC 추정.</div>`;
     return;
   }
 
@@ -552,8 +663,5 @@ function renderPackRecommend(rows) {
     }
   }
 
-  list.innerHTML = moves.map(m => {
-    const tag = m.external ? "외부 추가 투입 필요" : `${m.from} → ${m.to}`;
-    return `<span class="move">💡 <b>${tag} ${m.hc} HC</b> 권장</span>`;
-  }).join("");
+  list.innerHTML = moves.map(m => moveRowHTML(m.from, m.to, m.hc, m.external, undefined, "pack")).join("");
 };

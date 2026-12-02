@@ -103,7 +103,7 @@
     if (!btn) return;
     const loud = prefs.sound || prefs.notify;
     const anyOn = prefs.flash || loud;
-    btn.textContent = anyOn ? "🔔" : "🔕";
+    btn.innerHTML = window.icon(anyOn ? "i-bell" : "i-bell-off");
     btn.classList.toggle("on", loud);
   }
 

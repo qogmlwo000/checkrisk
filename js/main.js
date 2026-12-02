@@ -12,13 +12,19 @@ function tick() {
 
   const { date: activeExsd, label } = window.getActiveExsd(now);
   const remainMs = activeExsd.getTime() - now.getTime();
+  const cdText = window.msToCountdown(remainMs);
   document.getElementById("nextExsd").textContent = "Exsd " + label;
-  document.getElementById("countdown").textContent = window.msToCountdown(remainMs);
+  document.getElementById("countdown").textContent = cdText;
+  // 좁은 화면용 툴바 미니 카운트다운
+  const miniExsd = document.getElementById("miniExsd");
+  const miniTime = document.getElementById("miniTime");
+  if (miniExsd) miniExsd.textContent = "Exsd " + label;
+  if (miniTime) miniTime.textContent = cdText;
 
-  const topbar = document.getElementById("topbar");
+  // 마감 임박 펄스 — 카운트다운 위젯/미니 카운트다운/캡처 헤더가 body 클래스를 참조
   const remainMin = remainMs / 60000;
-  topbar.classList.toggle("urgent", remainMin <= window.THRESHOLDS.URGENT_REMAIN_MIN);
-  topbar.classList.toggle("critical", remainMin <= window.THRESHOLDS.CRITICAL_REMAIN_MIN);
+  document.body.classList.toggle("is-urgent", remainMin <= window.THRESHOLDS.URGENT_REMAIN_MIN);
+  document.body.classList.toggle("is-critical", remainMin <= window.THRESHOLDS.CRITICAL_REMAIN_MIN);
 
   // 긴급 알림(플래시·소리·브라우저 알림) — 임계 시간 교차 감지
   if (window.alertTick) window.alertTick(remainMin, label);
@@ -31,14 +37,41 @@ function renderExsdChips() {
   const root = document.getElementById("exsdChips");
   root.innerHTML = "";
   const now = new Date();
-  const { label: activeLabel } = window.getActiveExsd(now);
+  const { label: activeLabel, manual } = window.getActiveExsd(now);
   const sorted = [...window.EXSD_LIST].sort();
   sorted.forEach(t => {
-    const span = document.createElement("span");
-    span.className = "exsd-chip";
-    if (t === activeLabel) span.classList.add("next");
-    span.textContent = t;
-    root.appendChild(span);
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "exsd-chip";
+    chip.dataset.exsd = t;
+    const isActive = t === activeLabel;
+    if (isActive) chip.classList.add("next");
+    if (isActive && manual) chip.classList.add("manual");
+    chip.setAttribute("aria-pressed", isActive ? "true" : "false");
+    chip.title = (isActive && manual)
+      ? `Exsd ${t} 수동 선택 중 — 다시 누르면 자동`
+      : `Exsd ${t} 기준으로 보기`;
+    chip.textContent = t;
+    root.appendChild(chip);
+  });
+}
+
+// 일정 칩 클릭 → 기준 마감 셀렉트와 동일하게 동작 (수동 선택 칩을 다시 누르면 자동)
+function bindExsdChips() {
+  const root = document.getElementById("exsdChips");
+  const sel = document.getElementById("exsdSelect");
+  if (!root || !sel) return;
+  root.addEventListener("click", (e) => {
+    const chip = e.target.closest(".exsd-chip");
+    if (!chip) return;
+    const t = chip.dataset.exsd;
+    const cur = sel.value;
+    const { label: activeLabel } = window.getActiveExsd(new Date());
+    let next = t;
+    if (cur === t) next = "auto";                                  // 수동 선택 해제
+    else if (cur === "auto" && t === activeLabel) return;          // 이미 자동으로 같은 마감
+    sel.value = next;
+    sel.dispatchEvent(new Event("change"));
   });
 }
 
@@ -166,16 +199,22 @@ function bindPickSingu() {
 }
 
 function bindInputs() {
+  // 공유 대상 입력칸(data-field)만 동기화한다. 시뮬레이션 입력칸 등 data-field가 없는 요소의 이벤트가
+  // onLocalChange(undefined 경로 → 전체 큐잉)로 흘러가 불필요한 전체 쓰기가 생기지 않도록 막는다.
+  const isShared = (el) => !!(el && el.dataset && el.dataset.field);
   document.getElementById("packGroups").addEventListener("input", (e) => {
+    if (!isShared(e.target)) return;
     window.recomputePack();
     window.onLocalChange && window.onLocalChange(e.target);
   });
   const pickTbody = document.getElementById("pickTbody");
   pickTbody.addEventListener("input", (e) => {
+    if (!isShared(e.target)) return;
     window.recomputePick();
     window.onLocalChange && window.onLocalChange(e.target);
   });
   pickTbody.addEventListener("change", (e) => {
+    if (!isShared(e.target)) return;
     window.recomputePick();
     window.onLocalChange && window.onLocalChange(e.target);
   });
@@ -247,6 +286,10 @@ function bindTabs() {
     document.querySelectorAll("main > .card").forEach(c => {
       c.hidden = c.id !== tab;
     });
+    // 인스펙터의 탭 전용 영역 (PACK 충원 추천 · AI 가이드)
+    document.querySelectorAll("[data-tab-scope]").forEach(el => {
+      el.hidden = el.dataset.tabScope !== tab;
+    });
     localStorage.setItem("checkrisk_tab", tab);
   };
   btns.forEach(b => b.addEventListener("click", () => select(b.dataset.tab)));
@@ -254,27 +297,81 @@ function bindTabs() {
   select((saved === "packCard" || saved === "pickCard") ? saved : "packCard");
 }
 
+// 테마: 저장된 선택이 있으면 그것, 없으면 시스템 설정(prefers-color-scheme)을 실시간으로 따라감
+function getStoredTheme() {
+  try {
+    const v = localStorage.getItem("checkrisk_theme");
+    return (v === "light" || v === "dark") ? v : null;
+  } catch (e) { return null; }
+}
 function bindThemeToggle() {
   const btn = document.getElementById("themeToggle");
   const root = document.documentElement;
-  const stored = localStorage.getItem("checkrisk_theme");
-  if (stored === "light" || stored === "dark") {
-    root.setAttribute("data-theme", stored);
+  const mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  const apply = (t) => { root.setAttribute("data-theme", t); syncThemeIcon(); };
+
+  apply(getStoredTheme() || (mq && mq.matches ? "dark" : "light"));
+
+  if (mq) {
+    const onSystemChange = (e) => { if (!getStoredTheme()) apply(e.matches ? "dark" : "light"); };
+    if (mq.addEventListener) mq.addEventListener("change", onSystemChange);
+    else if (mq.addListener) mq.addListener(onSystemChange);
   }
-  syncThemeIcon();
+
   btn.addEventListener("click", () => {
-    const cur = root.getAttribute("data-theme") || "dark";
-    const next = cur === "dark" ? "light" : "dark";
-    root.setAttribute("data-theme", next);
-    localStorage.setItem("checkrisk_theme", next);
-    syncThemeIcon();
+    const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    try { localStorage.setItem("checkrisk_theme", next); } catch (e) {}
+    apply(next);
   });
 }
 function syncThemeIcon() {
   const root = document.documentElement;
   const btn = document.getElementById("themeToggle");
   if (!btn) return;
-  btn.textContent = root.getAttribute("data-theme") === "light" ? "☀️" : "🌙";
+  const dark = root.getAttribute("data-theme") === "dark";
+  btn.innerHTML = window.icon(dark ? "i-moon" : "i-sun");
+  btn.title = dark ? "다크 모드 — 누르면 라이트로 전환" : "라이트 모드 — 누르면 다크로 전환";
+}
+
+// 공지 배너: 문구를 6초마다 페이드 전환, 클릭하면 다음 문구
+function initNotice() {
+  const root = document.getElementById("ticker");
+  if (!root) return;
+  const msgs = [...root.querySelectorAll(".notice-msg")];
+  const count = root.querySelector(".notice-count");
+  if (msgs.length === 0) return;
+  msgs.forEach(m => { m.title = m.textContent; });
+  let i = Math.max(0, msgs.findIndex(m => m.classList.contains("is-active")));
+  const show = (n) => {
+    msgs[i].classList.remove("is-active");
+    i = (n + msgs.length) % msgs.length;
+    msgs[i].classList.add("is-active");
+    if (count) count.textContent = `${i + 1} / ${msgs.length}`;
+  };
+  show(i);
+  if (msgs.length < 2) { if (count) count.hidden = true; return; }
+  let timer = setInterval(() => show(i + 1), 6000);
+  root.addEventListener("click", () => {
+    show(i + 1);
+    clearInterval(timer);
+    timer = setInterval(() => show(i + 1), 6000);
+  });
+}
+
+// PACK 상세 분석 줄 표시/숨김 (캡처는 그룹 단위라 이 설정과 무관하게 항상 포함됨)
+function bindDescToggle() {
+  const cb = document.getElementById("descToggle");
+  const card = document.getElementById("packCard");
+  if (!cb || !card) return;
+  let on = true;
+  try { on = localStorage.getItem("checkrisk_pack_desc") !== "0"; } catch (e) {}
+  cb.checked = on;
+  const apply = () => card.classList.toggle("hide-desc", !cb.checked);
+  apply();
+  cb.addEventListener("change", () => {
+    apply();
+    try { localStorage.setItem("checkrisk_pack_desc", cb.checked ? "1" : "0"); } catch (e) {}
+  });
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -284,11 +381,15 @@ document.addEventListener("DOMContentLoaded", () => {
   bindPickSingu();
   bindTabs();
   bindThemeToggle();
+  bindDescToggle();
+  initNotice();
   populateExsdSelector();
+  bindExsdChips();
 
   // v2: 종합 요약 바 / 내보내기·스냅샷 / 긴급 알림
   if (window.initExportSnap) window.initExportSnap();
   if (window.initAlerts) window.initAlerts();
+  if (window.initSim) window.initSim();
 
   tick();
   renderExsdChips();

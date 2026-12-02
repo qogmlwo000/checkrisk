@@ -126,8 +126,12 @@
     const now = new Date();
     const fn = `checkrisk_${now.getFullYear()}${String(now.getMonth()+1).padStart(2,"0")}${String(now.getDate()).padStart(2,"0")}_${String(now.getHours()).padStart(2,"0")}${String(now.getMinutes()).padStart(2,"0")}.csv`;
     try {
-      download(fn, buildCSV());
-      window.showToast && window.showToast("📥 CSV 내보내기 완료 — Excel에서 열어보세요.", "ok");
+      // 시뮬레이션 중이어도 CSV는 항상 실제(공유) 값 기준
+      const simOn = !!(window.Sim && window.Sim.isOn());
+      const csv = window.Sim ? window.Sim.withSuspended(buildCSV) : buildCSV();
+      download(fn, csv);
+      window.showToast && window.showToast(
+        simOn ? "CSV 내보내기 완료 — 시뮬레이션 제외, 실제 값 기준입니다." : "📥 CSV 내보내기 완료 — Excel에서 열어보세요.", "ok");
     } catch (e) {
       console.error(e);
       window.showToast && window.showToast("내보내기 실패: " + (e.message || e), "error");
@@ -175,8 +179,8 @@
           <div class="si-time">${fmtTime(snap.ts)}</div>
         </div>
         <span class="si-badge">${snap.filled || 0}칸</span>
-        <button class="snap-btn" data-restore="${snap.id}">↩ 복원</button>
-        <button class="snap-btn danger" data-del="${snap.id}" title="삭제">🗑</button>`;
+        <button type="button" class="snap-btn" data-restore="${snap.id}">${window.icon("i-restore")}<span>복원</span></button>
+        <button type="button" class="snap-btn danger" data-del="${snap.id}" title="삭제" aria-label="삭제">${window.icon("i-trash")}</button>`;
       list.appendChild(item);
     });
   }

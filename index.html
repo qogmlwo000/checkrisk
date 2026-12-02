@@ -1,236 +1,360 @@
 <!DOCTYPE html>
-<html lang="ko" data-theme="dark">
+<html lang="ko">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
   <title>Check Risk · PACK / PICK</title>
 
   <link rel="icon" type="image/x-icon" href="Bennett.ico" />
   <link rel="shortcut icon" type="image/x-icon" href="Bennett.ico" />
 
+  <!-- 테마 선적용 (깜빡임 방지): 저장된 선택 → 없으면 시스템 설정 -->
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("checkrisk_theme"); } catch (e) {}
+      if (t !== "light" && t !== "dark") {
+        t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+      }
+      document.documentElement.setAttribute("data-theme", t);
+    })();
+  </script>
+
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="ticker" id="ticker" aria-live="polite">
-    <div class="ticker-track">
-      <span>⚠ AI 가이드는 참고용일 뿐입니다. 최종 판단과 책임은 운영자 본인에게 있습니다. ⚠</span>
-      <span>⚠ 현재 TEST 단계이므로 참고하여 크로스체크 부탁드립니다. ⚠</span>
-      <span>⚠ 사용 간 수정 및 문의사항 있으실 경우 @Bennett 개인 팀즈 부탁드립니다. ⚠</span>
+  <!-- ============ 아이콘 스프라이트 (SF Symbols 느낌의 라인 아이콘) ============ -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 16.5a8 8 0 1 1 16 0"/><path d="M12 16.5l4-5"/><path d="M12 16.5h.01"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+    <symbol id="i-bell-off" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 .9-3.2M9.2 5.7A6 6 0 0 1 18 11v4"/><path d="M4.5 18.5h12"/><path d="M10 20.5a2 2 0 0 0 4 0"/><path d="M4 4l16 16"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></symbol>
+    <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.8 12a8.2 8.2 0 1 0 2.4-5.8"/><path d="M3.8 4.5V9h4.5"/><path d="M12 8v4.3l3 1.9"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 6.5h15"/><path d="M9.5 6.5V5c0-.8.6-1.5 1.5-1.5h2c.8 0 1.5.7 1.5 1.5v1.5"/><path d="m6.5 6.5.8 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12.1"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11 3.5l1.7 4.6 4.6 1.7-4.6 1.7L11 16.1l-1.7-4.6-4.6-1.7 4.6-1.7z"/><path d="M18 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
+    <symbol id="i-warning" viewBox="0 0 24 24"><path d="M10.3 4.4 3 17.1A2 2 0 0 0 4.7 20h14.6a2 2 0 0 0 1.7-2.9L13.7 4.4a2 2 0 0 0-3.4 0z"/><path d="M12 9.5V14"/><path d="M12 17.2h.01"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.3 2.5 2.5 5-5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><path d="M12 7.8h.01"/></symbol>
+    <symbol id="i-flash" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M12.8 8.3 10.2 12.3h3.6l-2.6 4"/></symbol>
+    <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6"/><path d="M18 6.7a7.5 7.5 0 0 1 0 10.6"/></symbol>
+    <symbol id="i-message" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="12" rx="3"/><path d="M8 16.5V20l4-3.5"/></symbol>
+    <symbol id="i-restore" viewBox="0 0 24 24"><path d="M9.5 5.5 5 10l4.5 4.5"/><path d="M5 10h9.5a5 5 0 0 1 0 10H12"/></symbol>
+    <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M16 14.1a4.5 4.5 0 0 1 4.5 4.4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h8M16 7h4M4 17h3M11 17h9"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  </svg>
+
+  <!-- ============ 상단 툴바 ============ -->
+  <header class="toolbar" id="toolbar">
+    <div class="tb-left">
+      <div class="app-mark" aria-hidden="true"><svg class="ico"><use href="#i-gauge"></use></svg></div>
+      <div class="tb-clock">
+        <div class="now-clock" id="nowClock">--:--:--</div>
+        <div class="now-date" id="nowDate">----.--.--</div>
+      </div>
     </div>
-  </div>
 
-  <header class="topbar" id="topbar">
-    <div class="topbar-left">
-      <div class="now-clock" id="nowClock">--:--:--</div>
-      <div class="now-date" id="nowDate">----.--.--</div>
+    <div class="tb-center">
+      <div class="tab-bar segmented" role="tablist" aria-label="작업 구역">
+        <button type="button" class="tab-btn active" data-tab="packCard" role="tab" aria-selected="true" aria-controls="packCard">PACK</button>
+        <button type="button" class="tab-btn" data-tab="pickCard" role="tab" aria-selected="false" aria-controls="pickCard">PICK</button>
+      </div>
     </div>
 
-    <div class="topbar-center" id="topbarCenter">
-      <select id="exsdSelect" class="exsd-select" title="마감 시간 선택 (자동 = 다음 Exsd)">
-        <option value="auto">⏰ 자동 (다음 Exsd)</option>
-      </select>
-      <div class="exsd-time" id="nextExsd">--:--</div>
-      <div class="exsd-cd-label">남은 시간</div>
-      <div class="exsd-countdown" id="countdown">--:--:--</div>
-    </div>
-
-    <div class="topbar-right">
-      <div class="exsd-chips" id="exsdChips"></div>
-      <div class="topbar-actions">
-        <span class="sync-dot" id="syncDot" title="Firebase 연결 대기">●</span>
-        <button class="icon-btn" id="alertBtn" title="긴급 알림 설정" aria-haspopup="true" aria-expanded="false">🔔</button>
-        <button class="theme-toggle" id="themeToggle" title="라이트/다크 전환">🌙</button>
-
+    <div class="tb-right">
+      <div class="mini-countdown" id="miniCountdown" aria-hidden="true">
+        <span class="mc-exsd" id="miniExsd">--:--</span>
+        <span class="mc-time" id="miniTime">--:--:--</span>
+      </div>
+      <span class="sync-dot" id="syncDot" title="Firebase 연결 대기"></span>
+      <button type="button" class="tb-btn sim-toggle" id="simBtn" aria-pressed="false"
+              title="가상 배치 시뮬레이션 — 현 인원을 옮겨 보며 결과를 미리 계산 (공유되지 않음)">
+        <svg class="ico" aria-hidden="true"><use href="#i-sliders"></use></svg><span class="tb-btn-label">시뮬레이션</span>
+      </button>
+      <button type="button" class="tb-btn" id="exportBtn" title="현재 입력값을 CSV로 내보내기">
+        <svg class="ico" aria-hidden="true"><use href="#i-export"></use></svg><span class="tb-btn-label">내보내기</span>
+      </button>
+      <button type="button" class="tb-btn" id="snapshotBtn" title="현재 상태 스냅샷 저장/복원">
+        <svg class="ico" aria-hidden="true"><use href="#i-history"></use></svg><span class="tb-btn-label">스냅샷</span>
+      </button>
+      <div class="pop-anchor">
+        <button type="button" class="tb-btn icon-only" id="alertBtn" title="긴급 알림 설정" aria-label="긴급 알림 설정" aria-haspopup="true" aria-expanded="false">
+          <svg class="ico" aria-hidden="true"><use href="#i-bell"></use></svg>
+        </button>
         <div class="alert-pop" id="alertPop" hidden role="menu" aria-label="긴급 알림 설정">
-          <div class="alert-pop-title">🔔 긴급 알림 설정</div>
+          <div class="alert-pop-title">마감 임박 알림</div>
 
           <label class="alert-row" for="alOptFlash">
-            <span>
-              <span class="ar-label">🟥 화면 플래시</span>
+            <span class="ar-icon red"><svg class="ico" aria-hidden="true"><use href="#i-flash"></use></svg></span>
+            <span class="ar-text">
+              <span class="ar-label">화면 플래시</span>
               <span class="ar-desc">임박 시 화면 가장자리 점멸</span>
             </span>
             <span class="switch"><input type="checkbox" id="alOptFlash" /><span class="track"></span></span>
           </label>
 
           <label class="alert-row" for="alOptSound">
-            <span>
-              <span class="ar-label">🔊 알림음</span>
+            <span class="ar-icon orange"><svg class="ico" aria-hidden="true"><use href="#i-speaker"></use></svg></span>
+            <span class="ar-text">
+              <span class="ar-label">알림음</span>
               <span class="ar-desc">임계 시간 진입 시 비프음</span>
             </span>
             <span class="switch"><input type="checkbox" id="alOptSound" /><span class="track"></span></span>
           </label>
 
           <label class="alert-row" for="alOptNotify">
-            <span>
-              <span class="ar-label">💬 브라우저 알림</span>
+            <span class="ar-icon blue"><svg class="ico" aria-hidden="true"><use href="#i-message"></use></svg></span>
+            <span class="ar-text">
+              <span class="ar-label">브라우저 알림</span>
               <span class="ar-desc">탭 밖에서도 데스크톱 알림</span>
             </span>
             <span class="switch"><input type="checkbox" id="alOptNotify" /><span class="track"></span></span>
           </label>
         </div>
       </div>
+      <button type="button" class="tb-btn icon-only" id="themeToggle" title="라이트/다크 전환" aria-label="라이트/다크 전환">
+        <svg class="ico" aria-hidden="true"><use href="#i-moon"></use></svg>
+      </button>
     </div>
   </header>
 
-  <main>
-    <!-- ============ 종합 현황 요약 바 ============ -->
-    <section class="summary-bar" id="summaryBar" aria-live="polite">
-      <div class="sum-status s-idle" id="sumStatus">
-        <span class="sum-status-label">종합 현황</span>
-        <span class="sum-status-value"><span class="dot"></span><span id="sumStatusText">대기 중</span></span>
-        <span class="sum-status-sub" id="sumStatusSub">값을 입력하면 자동 집계됩니다</span>
+  <div class="layout">
+    <!-- ============ 공지 배너 (문구가 몇 초마다 바뀜, 클릭하면 다음 문구) ============ -->
+    <div class="notice" id="ticker" role="note" title="클릭하면 다음 공지">
+      <svg class="ico" aria-hidden="true"><use href="#i-warning"></use></svg>
+      <div class="notice-track">
+        <span class="notice-msg is-active">AI 가이드는 참고용일 뿐입니다. 최종 판단과 책임은 운영자 본인에게 있습니다.</span>
+        <span class="notice-msg">현재 TEST 단계이므로 참고하여 크로스체크 부탁드립니다.</span>
+        <span class="notice-msg">사용 간 수정 및 문의사항 있으실 경우 @Bennett 개인 팀즈 부탁드립니다.</span>
       </div>
-
-      <div class="sum-stats" id="sumStats">
-        <div class="sum-tile" id="tilePack">
-          <span class="t-label">PACK 리스크</span>
-          <span class="t-value" id="tilePackVal">—</span>
-          <span class="t-sub" id="tilePackSub">PP</span>
-        </div>
-        <div class="sum-tile" id="tilePick">
-          <span class="t-label">PICK 리스크</span>
-          <span class="t-value" id="tilePickVal">—</span>
-          <span class="t-sub" id="tilePickSub">층</span>
-        </div>
-        <div class="sum-tile" id="tileShortage">
-          <span class="t-label">총 부족(PACK)</span>
-          <span class="t-value" id="tileShortageVal">—<small>Unit</small></span>
-          <span class="t-sub" id="tileShortageSub">Exsd 10분전 기준</span>
-        </div>
-        <div class="sum-tile" id="tileHC">
-          <span class="t-label">추가 필요 HC</span>
-          <span class="t-value" id="tileHCVal">—<small>HC</small></span>
-          <span class="t-sub" id="tileHCSub">충원 추정</span>
-        </div>
-        <div class="sum-tile urgent-item" id="tileUrgent">
-          <span class="t-label">최우선 항목</span>
-          <span class="t-value" id="tileUrgentVal">—</span>
-          <span class="t-sub" id="tileUrgentSub">가장 급한 마감</span>
-        </div>
-      </div>
-
-      <div class="sum-toolbar">
-        <button class="tool-btn" id="exportBtn" title="현재 입력값을 CSV로 내보내기">📥 내보내기</button>
-        <button class="tool-btn" id="snapshotBtn" title="현재 상태 스냅샷 저장/복원">📸 스냅샷</button>
-      </div>
-    </section>
-
-    <!-- ============ PACK / PICK 탭 ============ -->
-    <div class="tab-bar" role="tablist">
-      <button class="tab-btn active" data-tab="packCard" role="tab" aria-selected="true">PACK</button>
-      <button class="tab-btn" data-tab="pickCard" role="tab" aria-selected="false">PICK</button>
+      <span class="notice-count" aria-hidden="true">1 / 3</span>
     </div>
 
-    <!-- ============ PACK ============ -->
-    <section class="card" id="packCard">
-      <div class="card-header">
-        <h2>PACK</h2>
-        <span class="card-hint muted">캡처는 메뉴얼 / 오토백 / ACE 각 그룹별로 진행됩니다.</span>
-      </div>
-
-      <div class="pack-groups" id="packGroups"><!-- JS render --></div>
-
-      <div class="recommend-box" id="packRecommend">
-        <div class="recommend-title">💡 PACK 충원 추천</div>
-        <div class="recommend-list" id="packRecommendList">
-          <span class="muted">값을 입력하면 자동으로 추천이 표시됩니다.</span>
-        </div>
-      </div>
-
-      <div class="ai-guide" id="aiGuide">
-        <div class="ai-guide-header">
-          <span class="ai-guide-icon">🤖</span>
-          <span class="ai-guide-title">AI 가이드 — 권장 운영안</span>
-          <span class="ai-guide-badge">PARTICIPATE</span>
-        </div>
-        <div class="ai-guide-body" id="aiGuideBody">
-          <div class="muted">값을 입력하면 AI가 권장 운영안을 제시합니다.</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ PICK ============ -->
-    <section class="card" id="pickCard">
-      <div class="card-header">
-        <h2>PICK</h2>
-        <div class="pick-header-controls">
-          <div class="singu-clock" id="pickSinguClock" role="group"
-               aria-label="단일(싱귤레이션) 설정 시각"
-               title="메인관리자 단일 설정 시각 — 이 시각 기준으로 예상 집품량/완료시간도 함께 산정됩니다. (타이핑 · ↑↓ · 마우스 휠로 조절)">
-            <span class="singu-ico" aria-hidden="true">🕒</span>
-            <span class="singu-label">단일 설정</span>
-            <span class="singu-digits">
-              <input class="singu-num" id="pickSinguH" inputmode="numeric" maxlength="2"
-                     placeholder="--" aria-label="시 (00–23)" title="시 — ↑↓ / 휠 조절" />
-              <span class="singu-colon">:</span>
-              <input class="singu-num" id="pickSinguM" inputmode="numeric" maxlength="2"
-                     placeholder="--" aria-label="분 (00–59)" title="분 — ↑↓ / 휠 조절" />
-            </span>
-            <button type="button" class="singu-clear" id="pickSinguClear"
-                    title="단일 설정 시각 해제" aria-label="단일 설정 시각 해제">✕</button>
-            <input type="time" id="pickSinguTime" hidden />
+    <!-- ============ 본문 ============ -->
+    <main class="content">
+      <!-- ============ PACK ============ -->
+      <section class="card" id="packCard" role="tabpanel" aria-label="PACK">
+        <div class="card-header">
+          <div class="card-title">
+            <h2>PACK</h2>
+            <span class="card-hint">캡처는 메뉴얼 / 오토백 / ACE 각 그룹별로 진행됩니다.</span>
           </div>
-          <button class="reset-btn" data-reset-target="pickCard">🗑 PICK 초기화</button>
-          <button class="capture-btn" data-target="pickCard" data-include-header="true">📋 PICK 캡처 복사</button>
+          <label class="inline-switch" for="descToggle" title="각 PP 아래의 상세 분석 줄 표시 (캡처에는 항상 포함)">
+            <span>상세 분석</span>
+            <span class="switch"><input type="checkbox" id="descToggle" checked /><span class="track"></span></span>
+          </label>
         </div>
-      </div>
 
-      <div class="pick-table-wrap">
-        <table class="pick-table" id="pickTable">
-          <thead>
-            <tr>
-              <th>Floor</th>
-              <th>Exsd Backlog</th>
-              <th>Multi</th>
-              <th>Singulation</th>
-              <th>현 인원</th>
-              <th>평균 HTP</th>
-              <th>예상 집품량</th>
-              <th>리스크 유/무</th>
-              <th>예상 완료 시간</th>
-            </tr>
-          </thead>
-          <tbody id="pickTbody"><!-- JS render --></tbody>
-        </table>
-      </div>
+        <div class="pack-groups" id="packGroups"><!-- JS render --></div>
+      </section>
 
-      <div class="recommend-box" id="pickRecommend">
-        <div class="recommend-title">💡 PICK 층간 충원 추천</div>
-        <div class="recommend-list" id="pickRecommendList">
-          <span class="muted">값을 입력하면 자동으로 추천이 표시됩니다.</span>
+      <!-- ============ PICK ============ -->
+      <section class="card" id="pickCard" role="tabpanel" aria-label="PICK">
+        <div class="card-header">
+          <div class="card-title">
+            <h2>PICK</h2>
+          </div>
+          <div class="pick-header-controls">
+            <div class="singu-clock" id="pickSinguClock" role="group"
+                 aria-label="단일(싱귤레이션) 설정 시각"
+                 title="메인관리자 단일 설정 시각 — 이 시각 기준으로 예상 집품량/완료시간도 함께 산정됩니다. (타이핑 · ↑↓ · 마우스 휠로 조절)">
+              <svg class="ico singu-ico" aria-hidden="true"><use href="#i-clock"></use></svg>
+              <span class="singu-label">단일 설정</span>
+              <span class="singu-digits">
+                <input class="singu-num" id="pickSinguH" inputmode="numeric" maxlength="2"
+                       placeholder="--" aria-label="시 (00–23)" title="시 — ↑↓ / 휠 조절" />
+                <span class="singu-colon">:</span>
+                <input class="singu-num" id="pickSinguM" inputmode="numeric" maxlength="2"
+                       placeholder="--" aria-label="분 (00–59)" title="분 — ↑↓ / 휠 조절" />
+              </span>
+              <button type="button" class="singu-clear" id="pickSinguClear"
+                      title="단일 설정 시각 해제" aria-label="단일 설정 시각 해제">
+                <svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg>
+              </button>
+              <input type="time" id="pickSinguTime" hidden />
+            </div>
+            <button type="button" class="reset-btn" data-reset-target="pickCard" title="PICK 입력값 초기화">
+              <svg class="ico" aria-hidden="true"><use href="#i-trash"></use></svg><span>초기화</span>
+            </button>
+            <button type="button" class="capture-btn" data-target="pickCard" data-include-header="true" title="PICK 캡처 → 클립보드">
+              <svg class="ico" aria-hidden="true"><use href="#i-copy"></use></svg><span>캡처 복사</span>
+            </button>
+          </div>
         </div>
-      </div>
-    </section>
-  </main>
 
-  <div id="toast" class="toast"></div>
+        <div class="pick-table-wrap">
+          <table class="pick-table" id="pickTable">
+            <thead>
+              <tr>
+                <th>Floor</th>
+                <th>Exsd Backlog</th>
+                <th>Multi</th>
+                <th>Singulation</th>
+                <th>현 인원</th>
+                <th>평균 HTP</th>
+                <th>예상 집품량</th>
+                <th>리스크 유/무</th>
+                <th>예상 완료 시간</th>
+              </tr>
+            </thead>
+            <tbody id="pickTbody"><!-- JS render --></tbody>
+          </table>
+        </div>
+
+        <div class="recommend-box" id="pickRecommend">
+          <div class="recommend-title">PICK 층간 충원 추천</div>
+          <div class="recommend-list" id="pickRecommendList">
+            <span class="muted">값을 입력하면 자동으로 추천이 표시됩니다.</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ============ 인스펙터 (오른쪽 고정 패널) ============ -->
+    <aside class="inspector" id="inspector" aria-label="현황 패널">
+      <!-- 가상 배치 시뮬레이션 (켜졌을 때만 표시) -->
+      <section class="widget sim-card" id="simCard" hidden aria-label="가상 배치 시뮬레이션">
+        <div class="sim-head">
+          <span class="sim-icon"><svg class="ico" aria-hidden="true"><use href="#i-sliders"></use></svg></span>
+          <span class="sim-heading">
+            <span class="sim-title">시뮬레이션</span>
+            <span class="sim-sub">공유되지 않음 · 이 화면에서만 계산</span>
+          </span>
+        </div>
+        <div class="sim-body" id="simBody" aria-live="polite"></div>
+        <div class="sim-actions">
+          <button type="button" class="sim-action primary" id="simApply" title="바뀐 현 인원을 공유 표에 반영 (확인 후)">실제 값으로 적용</button>
+          <button type="button" class="sim-action" id="simReset" title="바꾼 인원을 모두 실제 값으로 되돌림">되돌리기</button>
+          <button type="button" class="sim-action" id="simExit">종료</button>
+        </div>
+      </section>
+
+      <!-- 카운트다운 -->
+      <section class="widget countdown-card" id="countdownCard" aria-label="마감 카운트다운">
+        <div class="cd-head">
+          <span class="cd-label">기준 마감</span>
+          <span class="select-wrap">
+            <select id="exsdSelect" class="exsd-select" title="마감 시간 선택 (자동 = 다음 Exsd)">
+              <option value="auto">자동 (다음 Exsd)</option>
+            </select>
+            <svg class="ico" aria-hidden="true"><use href="#i-chevron"></use></svg>
+          </span>
+        </div>
+        <div class="exsd-countdown" id="countdown">--:--:--</div>
+        <div class="cd-sub">
+          <span class="exsd-time" id="nextExsd">--:--</span>
+          <span class="exsd-cd-label">까지 남은 시간</span>
+        </div>
+        <div class="exsd-chips" id="exsdChips" aria-label="Exsd 일정 — 클릭하면 기준 마감으로 선택"></div>
+      </section>
+
+      <!-- 종합 현황 -->
+      <section class="summary-bar" id="summaryBar" aria-live="polite" aria-label="종합 현황">
+        <div class="sum-status s-idle" id="sumStatus">
+          <span class="sum-status-label">종합 현황</span>
+          <span class="sum-status-value"><span class="dot"></span><span id="sumStatusText">대기 중</span></span>
+          <span class="sum-status-sub" id="sumStatusSub">값을 입력하면 자동 집계됩니다</span>
+        </div>
+
+        <div class="sum-stats" id="sumStats">
+          <div class="sum-tile" id="tilePack">
+            <span class="t-label">PACK 리스크</span>
+            <span class="t-value" id="tilePackVal">—</span>
+            <span class="t-sub" id="tilePackSub">PP</span>
+          </div>
+          <div class="sum-tile" id="tilePick">
+            <span class="t-label">PICK 리스크</span>
+            <span class="t-value" id="tilePickVal">—</span>
+            <span class="t-sub" id="tilePickSub">층</span>
+          </div>
+          <div class="sum-tile" id="tileShortage">
+            <span class="t-label">총 부족(PACK)</span>
+            <span class="t-value" id="tileShortageVal">—<small>Unit</small></span>
+            <span class="t-sub" id="tileShortageSub">Exsd 10분전 기준</span>
+          </div>
+          <div class="sum-tile" id="tileHC">
+            <span class="t-label">추가 필요 HC</span>
+            <span class="t-value" id="tileHCVal">—<small>HC</small></span>
+            <span class="t-sub" id="tileHCSub">충원 추정</span>
+          </div>
+          <div class="sum-tile urgent-item" id="tileUrgent">
+            <span class="t-label">최우선 항목</span>
+            <span class="t-value" id="tileUrgentVal">—</span>
+            <span class="t-sub" id="tileUrgentSub">가장 급한 마감</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- PACK 탭 전용: 충원 추천 + AI 가이드 -->
+      <div class="inspector-group" data-tab-scope="packCard">
+        <section class="recommend-box" id="packRecommend">
+          <div class="recommend-title">
+            <svg class="ico" aria-hidden="true"><use href="#i-people"></use></svg>PACK 충원 추천
+          </div>
+          <div class="recommend-list" id="packRecommendList">
+            <span class="muted">값을 입력하면 자동으로 추천이 표시됩니다.</span>
+          </div>
+        </section>
+
+        <section class="ai-guide" id="aiGuide">
+          <div class="ai-guide-header">
+            <span class="ai-guide-icon"><svg class="ico" aria-hidden="true"><use href="#i-sparkles"></use></svg></span>
+            <span class="ai-guide-heading">
+              <span class="ai-guide-title">AI 가이드</span>
+              <span class="ai-guide-sub">권장 운영안</span>
+            </span>
+            <span class="ai-guide-badge">PARTICIPATE</span>
+          </div>
+          <div class="ai-guide-body" id="aiGuideBody">
+            <div class="muted">값을 입력하면 AI가 권장 운영안을 제시합니다.</div>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- 긴급 알림: 화면 가장자리 플래시 오버레이 -->
   <div id="alertFlash" aria-hidden="true"></div>
 
   <!-- 스냅샷 저장/복원 모달 -->
-  <div class="snap-modal" id="snapModal" hidden role="dialog" aria-modal="true" aria-label="스냅샷">
+  <div class="snap-modal" id="snapModal" hidden role="dialog" aria-modal="true" aria-labelledby="snapTitle">
     <div class="snap-card">
       <div class="snap-head">
-        <h3>📸 스냅샷</h3>
-        <button class="snap-x" id="snapClose" title="닫기" aria-label="닫기">✕</button>
+        <h3 id="snapTitle">스냅샷</h3>
+        <button type="button" class="snap-x" id="snapClose" title="닫기" aria-label="닫기">
+          <svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
       </div>
+      <p class="snap-desc">현재 입력 상태를 저장해 두고 언제든 복원할 수 있어요. 이 PC의 브라우저에만 저장됩니다.</p>
       <div class="snap-save-row">
         <input type="text" id="snapName" placeholder="스냅샷 이름 (예: 11:10조 마감 직전)" maxlength="40" />
-        <button class="snap-btn" id="snapSaveBtn">💾 현재 상태 저장</button>
+        <button type="button" class="snap-btn primary" id="snapSaveBtn">
+          <svg class="ico" aria-hidden="true"><use href="#i-plus"></use></svg>현재 상태 저장
+        </button>
       </div>
       <div class="snap-list" id="snapList"></div>
     </div>
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/config.js"></script>
   <script src="js/time.js"></script>
   <script src="js/pack.js"></script>
   <script src="js/pick.js"></script>
   <script src="js/capture.js"></script>
   <script src="js/summary.js"></script>
+  <script src="js/sim.js"></script>
   <script src="js/exportsnap.js"></script>
   <script src="js/alerts.js"></script>
   <script src="js/main.js"></script>

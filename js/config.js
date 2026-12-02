@@ -8,7 +8,7 @@ window.EXSD_LIST = [
 // ============== PACK 카테고리 / PP ==============
 window.PACK_GROUPS = [
   { name: "메뉴얼", pps: ["메뉴얼 싱귤", "메뉴얼 멀티", "NPB", "ACE 8호"] },
-  { name: "오토백", pps: ["1.2", "2.5", "4.0", "RTPB", "오토백 멀티"] },
+  { name: "오토백", pps: ["1.2", "2.5", "4.0", "RTPB", "VAB", "오토백 멀티"] },
   { name: "ACE",    pps: ["ACE"] }
 ];
 
@@ -20,6 +20,9 @@ window.THRESHOLDS = {
   PACK_PRE_EXSD_MIN: 10,    // "Exsd 10분전 출고 예상 Capa" 기준
   PICK_SAFE_MIN:     40,    // 마감 40분 전 이전 완료 = 안전
   PICK_WARN_MIN:     35,    // 35~40분 = 주의, 35 미만 = 위험
+  // PICK 층간 충원 추천 — 현실성 기준
+  PICK_MIN_WORK_MIN: 15,    // 충원 인원이 목표 시각까지 일할 시간이 이보다 짧으면 그 목표로는 산정하지 않음
+  PICK_MIN_BOOST_HC: 5,     // '40분 전 완료' 목표의 추가 인원 허용치 = max(현 인원, 이 값). 넘으면 'Exsd 내 완료'로 낮춤
   URGENT_REMAIN_MIN: 60,    // 카운트다운 1시간 이하부터 긴박 이펙트
   CRITICAL_REMAIN_MIN: 10   // 10분 이하부터 더 빠른 펄스
 };

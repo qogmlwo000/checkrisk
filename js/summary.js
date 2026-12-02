@@ -19,13 +19,19 @@
       : `${base} +${Math.abs(marginMin)}분 지연`;
   }
 
-  window.refreshSummary = function () {
-    const packRows = window.__packRows || [];
-    const pickRows = window.__pickRows || [];
+  // PACK/PICK 행 집계 — 화면 요약 바와 시뮬레이션 비교(실제 vs 시뮬)에서 공용
+  window.computeSummary = function (packRows, pickRows) {
+    packRows = packRows || [];
+    pickRows = pickRows || [];
 
     // ---------- PACK 집계 ----------
+    // 운영 중인 행 = HTP가 있고 현 인원이 있는 행. 시뮬레이션으로 인원을 모두 뺀 행도 실제 인원이 있으면
+    // 계속 운영 중으로 본다(빼면 위험이 사라진 것처럼 보이는 착시 방지). 시뮬 밖에서는 currHCReal === currHC.
+    const operating = ({ row }) => row.htp > 0 && (row.currHC > 0 || row.currHCReal > 0);
+    const emptied   = ({ row }) => row.currHC <= 0 && row.currHCReal > 0;
+
     const packEntered = packRows.filter(({ row }) => hasAny(row, PACK_HAS));
-    const packUsable  = packRows.filter(({ row }) => row.currHC > 0 && row.htp > 0);
+    const packUsable  = packRows.filter(operating);
     const packRisk    = packUsable.filter(({ calc }) => calc.shortage > 0);
     const packSlack   = packUsable.filter(({ calc }) => calc.shortage === 0 && calc.slack > 0);
     const totalShortage = packRisk.reduce((s, x) => s + x.calc.shortage, 0);
@@ -33,8 +39,8 @@
 
     // ---------- PICK 집계 ----------
     const pickEntered = pickRows.filter(({ row }) => hasAny(row, PICK_HAS));
-    const pickUsable  = pickRows.filter(({ row }) => row.currHC > 0 && row.htp > 0);
-    const pickDanger  = pickUsable.filter(({ calc }) => calc.exsdBacklog > 0 && calc.cur.status === "danger");
+    const pickUsable  = pickRows.filter(operating);
+    const pickDanger  = pickUsable.filter(x => x.calc.exsdBacklog > 0 && (x.calc.cur.status === "danger" || emptied(x)));
     const pickWarn    = pickUsable.filter(({ calc }) => calc.exsdBacklog > 0 && calc.cur.status === "warn");
 
     const anyInput = packEntered.length > 0 || pickEntered.length > 0;
@@ -68,6 +74,18 @@
       state = "safe"; text = "안전";
       sub = "전 항목 마감 여유 확보";
     }
+
+    return { state, text, sub, anyInput, dangerN, warnN, urgent,
+             packEntered, packRisk, packSlack, totalShortage, totalExtraHC,
+             pickEntered, pickDanger, pickWarn };
+  };
+
+  window.refreshSummary = function () {
+    const {
+      state, text, sub, anyInput, urgent,
+      packEntered, packRisk, packSlack, totalShortage, totalExtraHC,
+      pickEntered, pickDanger, pickWarn
+    } = window.computeSummary(window.__packRows, window.__pickRows);
 
     // ---------- DOM 갱신 ----------
     const bar = $("summaryBar");
@@ -111,6 +129,9 @@
       setText("tileUrgentSub", anyInput ? "마감 여유 확보" : "가장 급한 마감");
       if (uTile) uTile.className = "sum-tile urgent-item";
     }
+
+    // 가상 배치 시뮬레이션 패널 (실제 → 시뮬 비교) 갱신
+    if (window.Sim) window.Sim.renderPanel();
   };
 
   function setText(id, t) { const el = $(id); if (el) el.textContent = t; }
