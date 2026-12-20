@@ -46,7 +46,7 @@ window.captureToClipboard = async function (targetId, opts = {}) {
   clone.querySelectorAll(".collapsed").forEach(el => el.classList.remove("collapsed"));
   // 결과 이미지에서 인터랙티브 컨트롤(캡처·초기화·접기·단일 해제 버튼)과 힌트 텍스트 숨기기.
   // SVG 스프라이트 아이콘(<use>)은 html2canvas가 그리지 못하므로 캡처 영역에서 제거한다.
-  clone.querySelectorAll(".capture-btn, .card-hint, .reset-btn, .group-collapse-btn, .singu-clear, .singu-ico, .sim-btn")
+  clone.querySelectorAll(".capture-btn, .card-hint, .reset-btn, .order-btn, .order-panel, .group-collapse-btn, .singu-clear, .singu-ico, .sim-btn")
        .forEach(el => el.remove());
   // 숨김 처리된 상세 분석 줄도 캡처에는 항상 포함 (클론에 display 지정이 남지 않도록 보정)
   clone.querySelectorAll(".pack-desc-row").forEach(el => { el.style.display = "table-row"; });

@@ -6,8 +6,9 @@ window.EXSD_LIST = [
 ];
 
 // ============== PACK 카테고리 / PP ==============
+// 여기 적힌 순서가 기본 순서. 사용자가 그룹의 '순서' 버튼으로 바꾼 순서는 그 사용자 브라우저(localStorage)에만 저장된다.
 window.PACK_GROUPS = [
-  { name: "메뉴얼", pps: ["메뉴얼 싱귤", "메뉴얼 멀티", "NPB", "ACE 8호"] },
+  { name: "메뉴얼", pps: ["메뉴얼 싱귤", "메뉴얼 멀티", "NPB", "ACE 8호", "Exchange"] },
   { name: "오토백", pps: ["1.2", "2.5", "4.0", "RTPB", "VAB", "오토백 멀티"] },
   { name: "ACE",    pps: ["ACE"] }
 ];

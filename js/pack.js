@@ -20,6 +20,201 @@ function ppId(name) {
   return "pack_" + name.replace(/[^\w가-힣]/g, "_");
 }
 
+// ============== PP 순서 (사용자별 · localStorage) ==============
+// 순서는 화면 배치일 뿐이라 공유(Firestore)하지 않는다. 행은 PP 이름으로 찾으므로 순서와 무관하게 동기화된다.
+const PACK_ORDER_KEY = "checkrisk_pack_order";   // { 그룹명: [PP, ...] }
+
+function loadPackOrders() {
+  try {
+    const o = JSON.parse(localStorage.getItem(PACK_ORDER_KEY) || "{}");
+    return (o && typeof o === "object" && !Array.isArray(o)) ? o : {};
+  } catch (e) { return {}; }
+}
+// order가 null이면 저장값 삭제 (= 기본 순서)
+function savePackOrder(groupName, order) {
+  const all = loadPackOrders();
+  if (order) all[groupName] = order;
+  else delete all[groupName];
+  try {
+    if (Object.keys(all).length) localStorage.setItem(PACK_ORDER_KEY, JSON.stringify(all));
+    else localStorage.removeItem(PACK_ORDER_KEY);
+  } catch (e) {}
+}
+// 저장된 순서 중 지금도 있는 PP는 그 순서대로, config에 새로 생긴 PP는 뒤에 붙인다
+function orderedPps(group) {
+  const saved = loadPackOrders()[group.name];
+  if (!Array.isArray(saved)) return group.pps.slice();
+  const out = [];
+  saved.forEach(pp => { if (group.pps.includes(pp) && !out.includes(pp)) out.push(pp); });
+  group.pps.forEach(pp => { if (!out.includes(pp)) out.push(pp); });
+  return out;
+}
+function sameOrder(a, b) {
+  return a.length === b.length && a.every((pp, i) => pp === b[i]);
+}
+// 표의 행(PP 행 + 바로 아래 설명 행)을 order 순서로 다시 붙인다 — 입력값·포커스·시뮬 표시는 그대로 유지
+function applyPackOrder(wrap, order) {
+  const tbody = wrap.querySelector(".pack-table tbody");
+  if (!tbody) return;
+  const rows = {};
+  tbody.querySelectorAll("tr[data-pp]").forEach(tr => { rows[tr.dataset.pp] = tr; });
+  order.forEach(pp => {
+    const tr = rows[pp];
+    if (!tr) return;
+    const desc = tr.nextElementSibling;
+    tbody.appendChild(tr);
+    if (desc && desc.classList.contains("pack-desc-row")) tbody.appendChild(desc);
+  });
+}
+// 방금 옮긴 행을 잠깐 강조
+function flashPackRow(wrap, pp) {
+  const tr = [...wrap.querySelectorAll("tr[data-pp]")].find(t => t.dataset.pp === pp);
+  if (!tr) return;
+  tr.classList.remove("order-flash");
+  void tr.offsetWidth;                         // 애니메이션 재시작
+  tr.classList.add("order-flash");
+  tr.addEventListener("animationend", () => tr.classList.remove("order-flash"), { once: true });
+}
+
+function buildOrderPanel(id) {
+  const panel = document.createElement("div");
+  panel.className = "order-panel";
+  panel.id = id;
+  panel.hidden = true;
+  panel.innerHTML =
+    `<ol class="order-list" aria-label="PP 순서"></ol>` +
+    `<div class="order-side">` +
+      `<div class="order-hint"><b>끌어서 놓거나</b> 화살표로 PP 순서를 바꾸세요.<br/>` +
+      `바꾼 순서는 <b>이 브라우저에만</b> 저장되며 다른 사람 화면에는 영향이 없습니다.</div>` +
+      `<div class="order-actions">` +
+        `<button type="button" class="order-action" data-order-act="reset">기본 순서로</button>` +
+        `<button type="button" class="order-action primary" data-order-act="done">완료</button>` +
+      `</div>` +
+    `</div>`;
+  return panel;
+}
+
+// 그룹 하나의 순서 편집 (버튼 → 패널 열기, 드래그/화살표 → 표 즉시 반영 + 저장)
+function setupPackOrder(group, wrap, btn, panel) {
+  const list = panel.querySelector(".order-list");
+  const resetBtn = panel.querySelector('[data-order-act="reset"]');
+  let order = orderedPps(group);
+  let dragging = null;
+
+  const syncState = () => {
+    const custom = !sameOrder(order, group.pps);
+    btn.classList.toggle("custom", custom);
+    resetBtn.disabled = !custom;
+  };
+
+  // focusPp/focusDir: 화살표로 옮긴 뒤 같은 항목의 버튼에 포커스 유지 (키보드로 연달아 이동 가능)
+  const render = (focusPp, focusDir) => {
+    list.innerHTML = "";
+    order.forEach((pp, i) => {
+      const li = document.createElement("li");
+      li.className = "order-item";
+      li.draggable = true;
+      li.dataset.pp = pp;
+      li.innerHTML =
+        `<span class="order-grip" aria-hidden="true">${window.icon("i-grip")}</span>` +
+        `<span class="order-idx">${i + 1}</span>` +
+        `<span class="order-name"></span>` +
+        `<button type="button" class="order-move up" data-dir="-1">${window.icon("i-chevron")}</button>` +
+        `<button type="button" class="order-move down" data-dir="1">${window.icon("i-chevron")}</button>`;
+      li.querySelector(".order-name").textContent = pp;
+      const up = li.querySelector(".up"), down = li.querySelector(".down");
+      up.disabled = i === 0;
+      down.disabled = i === order.length - 1;
+      up.title = `${pp} 위로`;   up.setAttribute("aria-label", up.title);
+      down.title = `${pp} 아래로`; down.setAttribute("aria-label", down.title);
+      list.appendChild(li);
+    });
+    syncState();
+    if (focusPp) {
+      const li = [...list.children].find(el => el.dataset.pp === focusPp);
+      if (li) {
+        const pref = li.querySelector(focusDir < 0 ? ".up" : ".down");
+        const alt  = li.querySelector(focusDir < 0 ? ".down" : ".up");
+        (pref.disabled ? alt : pref).focus();
+      }
+    }
+  };
+
+  const commit = (next, movedPp, focusDir) => {
+    if (!sameOrder(next, order)) {
+      order = next;
+      applyPackOrder(wrap, order);
+      savePackOrder(group.name, sameOrder(order, group.pps) ? null : order);
+      if (movedPp) flashPackRow(wrap, movedPp);
+    }
+    render(focusDir ? movedPp : null, focusDir);
+  };
+
+  const setOpen = (open) => {
+    panel.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) render();
+  };
+
+  btn.addEventListener("click", () => setOpen(panel.hidden));
+
+  panel.addEventListener("click", (e) => {
+    const mv = e.target.closest(".order-move");
+    if (mv) {
+      const pp = mv.closest(".order-item").dataset.pp;
+      const dir = +mv.dataset.dir;
+      const i = order.indexOf(pp), j = i + dir;
+      if (i < 0 || j < 0 || j >= order.length) return;
+      const next = order.slice();
+      [next[i], next[j]] = [next[j], next[i]];
+      commit(next, pp, dir);
+      return;
+    }
+    const act = e.target.closest("[data-order-act]");
+    if (!act) return;
+    if (act.dataset.orderAct === "done") {
+      setOpen(false);
+      btn.focus();
+    } else if (act.dataset.orderAct === "reset") {
+      commit(group.pps.slice());
+      if (window.showToast) window.showToast(`${group.name} 순서를 기본으로 되돌렸습니다`, "ok");
+    }
+  });
+  panel.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { setOpen(false); btn.focus(); }
+  });
+
+  // 드래그 앤 드롭 — 목록 안에서 항목을 끌면 바로 자리가 바뀌고, 놓으면 표에 반영
+  list.addEventListener("dragstart", (e) => {
+    const li = e.target.closest(".order-item");
+    if (!li) return;
+    dragging = li;
+    li.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    try { e.dataTransfer.setData("text/plain", li.dataset.pp); } catch (err) {}
+  });
+  list.addEventListener("dragover", (e) => {
+    if (!dragging) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const over = e.target.closest(".order-item");
+    if (!over || over === dragging) return;
+    const r = over.getBoundingClientRect();
+    const after = e.clientY > r.top + r.height / 2;
+    list.insertBefore(dragging, after ? over.nextSibling : over);
+  });
+  list.addEventListener("drop", (e) => { if (dragging) e.preventDefault(); });
+  list.addEventListener("dragend", () => {
+    if (!dragging) return;
+    const moved = dragging.dataset.pp;
+    dragging.classList.remove("dragging");
+    dragging = null;
+    commit([...list.children].map(li => li.dataset.pp), moved);
+  });
+
+  syncState();
+}
+
 // 초기 렌더
 window.renderPackTables = function () {
   const root = document.getElementById("packGroups");
@@ -64,6 +259,16 @@ window.renderPackTables = function () {
     const grpActions = document.createElement("span");
     grpActions.className = "group-actions";
 
+    const orderPanelId = wrap.id + "_order";
+    const grpOrderBtn = document.createElement("button");
+    grpOrderBtn.type = "button";
+    grpOrderBtn.className = "order-btn";
+    grpOrderBtn.title = `${group.name} PP 순서 변경 (이 브라우저에만 저장)`;
+    grpOrderBtn.setAttribute("aria-expanded", "false");
+    grpOrderBtn.setAttribute("aria-controls", orderPanelId);
+    grpOrderBtn.innerHTML = `${window.icon("i-reorder")}<span>순서</span>`;
+    grpActions.appendChild(grpOrderBtn);
+
     const grpResetBtn = document.createElement("button");
     grpResetBtn.type = "button";
     grpResetBtn.className = "reset-btn";
@@ -84,6 +289,9 @@ window.renderPackTables = function () {
     title.appendChild(grpActions);
 
     wrap.appendChild(title);
+
+    const orderPanel = buildOrderPanel(orderPanelId);
+    wrap.appendChild(orderPanel);
 
     const body = document.createElement("div");
     body.className = "pack-group-body";
@@ -114,7 +322,7 @@ window.renderPackTables = function () {
 
     // tbody
     const tbody = document.createElement("tbody");
-    group.pps.forEach(pp => {
+    orderedPps(group).forEach(pp => {
       const tr = document.createElement("tr");
       tr.id = ppId(pp);
       tr.dataset.pp = pp;
@@ -191,6 +399,8 @@ window.renderPackTables = function () {
     tbl.appendChild(tbody);
     body.appendChild(tbl);
     root.appendChild(wrap);
+
+    setupPackOrder(group, wrap, grpOrderBtn, orderPanel);
 
     // 접힘 상태 복원
     const stored = localStorage.getItem("checkrisk_pack_collapsed_" + group.name);

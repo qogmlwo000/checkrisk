@@ -494,6 +494,98 @@ body.is-urgent .mini-countdown { background: var(--red-tint); color: var(--red-t
 .pack-group.collapsed .group-collapse-btn .ico { transform: rotate(-90deg); }
 .pack-group.collapsed .pack-group-title { border-bottom-color: transparent; }
 .pack-group.collapsed .pack-group-body { display: none; }
+.pack-group-title { flex-wrap: wrap; }
+
+/* PP 순서 편집 (사용자별 · localStorage) */
+.order-btn {
+  position: relative;
+  height: 32px; padding: 0 12px;
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 0; border-radius: 8px;
+  background: transparent; color: var(--text-2);
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+  cursor: pointer; transition: background-color .15s var(--ease), color .15s var(--ease), transform .1s;
+}
+.order-btn .ico { width: 16px; height: 16px; }
+.order-btn:hover { background: var(--fill-2); color: var(--text); }
+.order-btn:active { transform: scale(.97); }
+.order-btn[aria-expanded="true"] { background: var(--accent-tint); color: var(--accent-text); }
+/* 기본과 다른 '내 순서'가 적용된 그룹 표시 */
+.order-btn.custom::after {
+  content: ""; position: absolute; top: 6px; right: 6px;
+  width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+}
+
+.order-panel {
+  display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+  padding: 12px 14px;
+  background: var(--desc-bg);
+  border-bottom: .5px solid var(--sep);
+}
+.order-panel[hidden] { display: none; }
+.pack-group.collapsed .order-panel { border-bottom: 0; }
+.order-list {
+  list-style: none; margin: 0; padding: 0;
+  width: 340px; max-width: 100%;
+  background: var(--bg-elev);
+  border: .5px solid var(--sep-strong); border-radius: 10px;
+  overflow: hidden;
+}
+.order-item {
+  display: flex; align-items: center; gap: 8px;
+  height: 38px; padding: 0 6px 0 8px;
+  background: var(--bg-elev);
+  border-bottom: .5px solid var(--sep);
+  cursor: grab; user-select: none;
+}
+.order-item:last-child { border-bottom: 0; }
+.order-item:hover { background: var(--row-hover); }
+.order-item.dragging { opacity: .4; cursor: grabbing; }
+.order-grip { display: grid; place-items: center; color: var(--text-4); }
+.order-grip .ico { width: 16px; height: 16px; stroke-width: 3.2; }
+.order-item:hover .order-grip { color: var(--text-3); }
+.order-idx {
+  width: 16px; text-align: right;
+  font-size: 12px; font-weight: 600; color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.order-name {
+  flex: 1 1 auto; min-width: 0;
+  font-size: 14px; font-weight: 700; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.order-move {
+  width: 28px; height: 28px; padding: 0;
+  display: grid; place-items: center;
+  border: 0; border-radius: 7px; background: transparent; color: var(--text-2);
+  cursor: pointer; transition: background-color .15s;
+}
+.order-move:hover:not(:disabled) { background: var(--fill-2); color: var(--text); }
+.order-move:disabled { opacity: .28; cursor: default; }
+.order-move .ico { width: 15px; height: 15px; stroke-width: 2.4; }
+.order-move.up .ico { transform: rotate(180deg); }
+.order-side { display: flex; flex-direction: column; gap: 10px; flex: 1 1 220px; min-width: 0; }
+.order-hint { font-size: 12.5px; line-height: 1.55; color: var(--text-3); }
+.order-hint b { color: var(--text-2); font-weight: 600; }
+.order-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.order-action {
+  height: 30px; padding: 0 12px;
+  border: 0; border-radius: 8px;
+  background: var(--fill-2); color: var(--text);
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background-color .15s, transform .1s;
+}
+.order-action:hover:not(:disabled) { background: var(--fill); }
+.order-action:active:not(:disabled) { transform: scale(.97); }
+.order-action:disabled { opacity: .4; cursor: default; }
+.order-action.primary { background: var(--accent); color: #fff; }
+.order-action.primary:hover { background: var(--accent); filter: brightness(1.08); }
+/* 방금 옮긴 행 강조 */
+.pack-table tbody tr.order-flash td { animation: orderFlash .9s var(--ease); }
+@keyframes orderFlash {
+  from { background-color: var(--accent-tint-2); }
+  to   { background-color: transparent; }
+}
 
 /* ============== Tables ============== */
 table.pack-table, table.pick-table {
